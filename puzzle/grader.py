@@ -1,0 +1,143 @@
+"""Human-style deduction solver used to grade puzzle difficulty.
+
+Pieces are indices into ALL_COOKIES; a set of pieces is a 9-bit int.
+Cells are indices 0..8 in row-major order.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from itertools import combinations
+from typing import Callable, List, Optional, Sequence, Tuple
+
+from puzzle.model import ALL_COOKIES, CellReveal, Clue, Grid, Offset
+
+ALL_PIECES = (1 << 9) - 1
+STUCK = 7
+
+# (grid cell index, bitmask of pieces matching the reveal)
+Requirement = Tuple[int, int]
+
+
+class Contradiction(Exception):
+    """A cell has no possible piece left: the clues admit no solution."""
+
+
+def match_mask(reveal: CellReveal) -> int:
+    mask = 0
+    for piece, cookie in enumerate(ALL_COOKIES):
+        if reveal.matches(cookie):
+            mask |= 1 << piece
+    return mask
+
+
+def single_piece(mask: int) -> Optional[int]:
+    """The piece index if mask holds exactly one piece, else None."""
+    if mask and not mask & (mask - 1):
+        return mask.bit_length() - 1
+    return None
+
+
+@dataclass
+class ClueInfo:
+    all_offsets: List[Offset]
+    requirements: dict  # Offset -> List[Requirement]
+
+
+def _clue_info(clue: Clue) -> ClueInfo:
+    offsets = clue.placements()
+    return ClueInfo(
+        all_offsets=offsets,
+        requirements={
+            off: [(r * 3 + c, match_mask(rev)) for (r, c), rev in clue.revealed_at(off)]
+            for off in offsets
+        },
+    )
+
+
+@dataclass
+class State:
+    infos: List[ClueInfo]
+    domains: List[int]
+    placements: List[List[Offset]]
+
+    @classmethod
+    def start(cls, clues: Sequence[Clue]) -> State:
+        infos = [_clue_info(clue) for clue in clues]
+        return cls(
+            infos=infos,
+            domains=[ALL_PIECES] * 9,
+            placements=[list(info.all_offsets) for info in infos],
+        )
+
+    def copy(self) -> State:
+        return State(self.infos, list(self.domains), [list(p) for p in self.placements])
+
+    def narrow(self, cell: int, mask: int) -> bool:
+        """domains[cell] &= mask. Returns True if anything was removed."""
+        new = self.domains[cell] & mask
+        if new == self.domains[cell]:
+            return False
+        if not new:
+            raise Contradiction
+        self.domains[cell] = new
+        return True
+
+    def possible(self, k: int, off: Offset) -> bool:
+        return all(self.domains[g] & m for g, m in self.infos[k].requirements[off])
+
+    def certain(self, k: int, off: Offset) -> bool:
+        return all(not self.domains[g] & ~m for g, m in self.infos[k].requirements[off])
+
+    def solved(self) -> bool:
+        return all(single_piece(d) is not None for d in self.domains)
+
+
+# --- Tier 1: placement known -------------------------------------------------
+
+def placement_known(s: State) -> bool:
+    for k, offs in enumerate(s.placements):
+        if len(offs) == 1:
+            changed = False
+            for g, m in s.infos[k].requirements[offs[0]]:
+                changed |= s.narrow(g, m)
+            if changed:
+                return True
+    return False
+
+
+# --- Tier 2: frame limits ----------------------------------------------------
+
+def frame_limits(s: State) -> bool:
+    for k, offs in enumerate(s.placements):
+        reqs = s.infos[k].requirements
+        # The i-th revealed clue cell is the i-th requirement at every offset.
+        for i, (_, m) in enumerate(reqs[offs[0]]):
+            if single_piece(m) is None:
+                continue
+            reach = {reqs[off][i][0] for off in offs}
+            changed = False
+            for g in range(9):
+                if g not in reach:
+                    changed |= s.narrow(g, ~m)
+            if changed:
+                return True
+    return False
+
+
+# --- Tier 3: singles ---------------------------------------------------------
+
+def singles(s: State) -> bool:
+    for g, d in enumerate(s.domains):
+        if single_piece(d) is not None:
+            changed = False
+            for other in range(9):
+                if other != g:
+                    changed |= s.narrow(other, ~d)
+            if changed:
+                return True
+    for piece in range(9):
+        bit = 1 << piece
+        cells = [g for g in range(9) if s.domains[g] & bit]
+        if len(cells) == 1 and s.narrow(cells[0], bit):
+            return True
+    return False
