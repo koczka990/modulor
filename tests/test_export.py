@@ -52,3 +52,13 @@ def test_main_writes_and_appends(tmp_path):
 
     assert main(['beginner', '-n', '2', '--seed', '2', '--out', str(out)]) == 0
     assert len(json.loads(out.read_text())['puzzles']) == 2
+
+
+def test_main_writes_one_compact_puzzle_per_line(tmp_path):
+    out = tmp_path / 'beginner.json'
+    assert main(['beginner', '-n', '2', '--seed', '3', '--out', str(out)]) == 0
+    lines = out.read_text().splitlines()
+    assert lines[0] == '{"puzzles": ['
+    assert lines[-1] == ']}'
+    assert len(lines) == 4
+    assert all(line.startswith('{"id": ') for line in lines[1:-1])

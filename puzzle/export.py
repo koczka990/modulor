@@ -104,6 +104,16 @@ def _next_ids(tier: str, taken: set, count: int) -> List[str]:
     return ids
 
 
+def _dump(puzzles: List[dict]) -> str:
+    """One compact puzzle per line.
+
+    Keeps files small: the app's rootBundle.loadString decodes assets over
+    50 KB in a background isolate, which hangs under widget tests.
+    """
+    rows = ',\n'.join(json.dumps(p) for p in puzzles)
+    return '{"puzzles": [\n' + rows + '\n]}\n'
+
+
 def run(tier: str, count: int, seed: int, append: bool, out: Path) -> int:
     cfg = TIERS[tier]
     rng = random.Random(seed)
@@ -136,7 +146,7 @@ def run(tier: str, count: int, seed: int, append: bool, out: Path) -> int:
         puzzle_to_json(pid, p.solution, p.clues) for pid, p in zip(ids, made)
     ]
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(json.dumps({'puzzles': puzzles}, indent=2) + '\n')
+    out.write_text(_dump(puzzles))
 
     grades = Counter(p.grade for p in made)
     steps = [p.steps for p in made]
