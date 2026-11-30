@@ -17,15 +17,14 @@ The repo has two independent components that do not share code at runtime:
 
 ### Python (puzzle engine)
 
-Python 3.11 is required (see `.python-version`).
+Python 3.11 via pyenv (see `.python-version`); the pyenv shims are not on PATH, so prefix commands with `pyenv exec`. Dependencies are stdlib only, plus pytest for tests.
 
 ```bash
-pytest                             # run all tests
-pytest tests/test_generator.py -v # run a single test file
-pytest tests/test_solver.py::test_fully_constrained_has_one_solution -v  # single test
+pyenv exec python -m pip install pytest      # once
+pyenv exec python -m pytest                  # run all tests
+pyenv exec python -m pytest tests/test_grader.py -v
+pyenv exec python -m puzzle.export beginner -n 30 --seed 1   # regenerate an asset file (--append keeps existing puzzles)
 ```
-
-No virtual environment setup is documented; dependencies are stdlib only (`itertools`, `dataclasses`, `random`).
 
 ### Flutter (app)
 
@@ -44,13 +43,15 @@ flutter analyze                                      # static analysis (dart ana
 
 ### Python puzzle engine
 
-The engine is a pure-Python pipeline (`puzzle/`):
+The engine is a pure-Python pipeline (`puzzle/`). Every clue is floating: it slides (never rotates) and is true at exactly one placement. Spec: `docs/superpowers/specs/2026-11-30-puzzle-generation-design.md`.
 
-1. **`model.py`** — core types: `Cookie` (color+shape), `Grid` (9-cell dict), `CellReveal` (optional color + optional shape), `Clue` (tuple of `(Cell, CellReveal)` pairs). All frozen dataclasses; hashable.
-2. **`shapes.py`** — enumerates all 294 unique connected shapes for a 3×3 grid, each with its possible placements as 3×3 binary matrices.
-3. **`clues.py`** — `enumerate_clues(solution, max_size, allowed_info)`: for every shape placement × every combination of reveal types, emits a `Clue` whose reveals are read from the solution.
-4. **`solver.py`** — `count_solutions(clues, limit=2)`: CSP backtracking with domain reduction and MRV (most-constrained-variable) heuristic. Stops at `limit` to avoid full enumeration.
-5. **`generator.py`** — `generate_puzzle(difficulty)`: shuffles candidates → greedily adds until uniquely solvable → removes any redundant clues (top-down removal). Difficulty controls `max_size` and `allowed_info`.
+1. **`model.py`** — `Cookie`, `Grid`, `CellReveal`, and floating `Clue` (normalized relative offsets, `placements()`, `match_count()`). Frozen dataclasses; hashable.
+2. **`patterns.py`** — normalized 8-connected cell patterns that fit a 3×3 frame.
+3. **`space.py`** — all 9! arrangements as int bitsets; `clue_mask` (exactly-once), `is_unique`.
+4. **`config.py`** / **`candidates.py`** — per-tier settings; weighted random clue sampling.
+5. **`grader.py`** — human-style deduction solver; grade = hardest rule tier needed (1–6, 7 = stuck). Beginner 1–3, intermediate 4–5, expert 6.
+6. **`generator.py`** — greedy build → prune redundant clues → grade, retried until the grade fits the tier.
+7. **`canonical.py`** / **`export.py`** — dedup under color/shape relabeling; verify; write `modulor_app/assets/puzzles/<tier>.json` (compact, one puzzle per line — keep asset files under 50 KB or widget tests hang in `rootBundle.loadString`).
 
 ### Flutter app
 
@@ -69,13 +70,6 @@ All design tokens live in `app_theme.dart` (`AppColors`). Note: the model names 
 
 ### Connection between the two components
 
-The Python engine generates puzzles; the Flutter app currently uses `kHardcodedPuzzle` (a `const` value in `models/puzzle.dart`). There is no runtime bridge yet. Future work would serialize generated puzzles and load them in the app.
+The Python engine generates puzzles into `modulor_app/assets/puzzles/*.json`, which the app loads at runtime via `PuzzleRepository`. The engine's `green` is written as `yellow` by the exporter.
 
 Dart naming differs from Python: `Piece` (Dart) = `Cookie` (Python); `PieceColor`/`PieceShape` are enums (Dart) vs plain strings (Python).
-
----
-
-## Planned extensions
-
-- **Floating clues** — clues whose cell positions are relative, not absolute. Requires changes to the solver (disjunctive constraints over all placements) and the generator (candidate pool collapses placement-specific clues). Documented in `docs/floating-clues.md`.
-- **Difficulty tiers** — easy uses `both` reveals only; hard uses partial reveals only (color-only or shape-only). Documented in `docs/puzzle-generation.md`.

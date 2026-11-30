@@ -96,7 +96,7 @@ Starting values; all are tunable:
 | | beginner | intermediate | expert |
 |---|---|---|---|
 | Clues per puzzle | 3–7 | 3–7 | 3–7 |
-| Cells per clue | 2–6 | 2–6 | 2–6 |
+| Cells per clue | 2–4 | 2–3 | 2–3 |
 | Max clues filling the whole 3×3 frame | 1 | 1 | 1 |
 | Reveal weights (full / color / shape / empty) | 6 / 1.5 / 1.5 / 1 | 3 / 3 / 3 / 1 | 1 / 4 / 4 / 1 |
 | Accepted grades | 1–3 | 4–5 | 6 |
@@ -105,6 +105,8 @@ Starting values; all are tunable:
 | Attempt budget per puzzle | 500 | 500 | 500 |
 
 The reveal weights only affect how often a puzzle lands in the target tier. The grade alone decides the tier.
+
+Values tuned on the prototype; see the calibration notes in `docs/superpowers/plans/2026-11-30-puzzle-generation.md`. Asset files are written one compact puzzle per line to stay under 50 KB (larger assets hang widget tests in `rootBundle.loadString`).
 
 ## Generator (`generator.py`)
 
@@ -133,7 +135,7 @@ python -m puzzle.export <tier> -n 30 --seed 42 [--append] [--out PATH]
   - every clue is 8-connected
   - the grader reaches the stored solution with a grade in the tier's range
   - the puzzle survives a round trip through the app's JSON format
-- **Format:** `{"puzzles": [...]}`. Each puzzle has an `id` (`<tier>_<NNN>`), a `solution` (9 entries, row-major), and `clues` (`cells` with `r`, `c` and optional `color`/`shape`; empty cells listed explicitly). Puzzles are sorted by grader step count. The engine's `green` is written as `yellow`; this is the only place that mapping happens.
+- **Format:** `{"puzzles": [...]}`, one compact puzzle per line. Each puzzle has an `id` (`<tier>_<NNN>`), a `solution` (9 entries, row-major), and `clues` (`cells` with `r`, `c` and optional `color`/`shape`; empty cells listed explicitly). Puzzles are sorted by grader step count. The engine's `green` is written as `yellow`; this is the only place that mapping happens.
 - Prints a summary: puzzles requested vs. produced, acceptance rate, and grade/step distribution.
 
 ## Testing

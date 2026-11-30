@@ -1,3 +1,5 @@
+> **Superseded** by `docs/superpowers/specs/2026-11-30-puzzle-generation-design.md`. Kept for history.
+
 # Floating Clues — Design & Implementation Notes
 
 ## The Problem with Fixed Clues
