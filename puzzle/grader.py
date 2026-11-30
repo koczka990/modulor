@@ -219,3 +219,73 @@ def exactly_once(s: State) -> bool:
                 if s.narrow(g, ~m):
                     return True
     return False
+
+
+# --- Tier 6: combining two clues ---------------------------------------------
+
+BASIC_RULES: List[Callable[[State], bool]] = [placement_known, frame_limits, singles]
+
+
+def _consistent(s: State) -> bool:
+    try:
+        while any(rule(s) for rule in BASIC_RULES):
+            pass
+    except Contradiction:
+        return False
+    return True
+
+
+def combining(s: State) -> bool:
+    for a, offs in enumerate(s.placements):
+        if len(offs) < 2:
+            continue
+        for off_a in offs:
+            for b in range(len(s.placements)):
+                if b == a:
+                    continue
+                if not any(
+                    _consistent(_fix(s, a, off_a, b, off_b))
+                    for off_b in s.placements[b]
+                ):
+                    s.placements[a] = [o for o in offs if o != off_a]
+                    return True
+    return False
+
+
+def _fix(s: State, a: int, off_a: Offset, b: int, off_b: Offset) -> State:
+    trial = s.copy()
+    trial.placements[a] = [off_a]
+    trial.placements[b] = [off_b]
+    return trial
+
+
+RULES: List[Tuple[int, Callable[[State], bool]]] = [
+    (1, placement_known),
+    (2, frame_limits),
+    (3, singles),
+    (4, ruling_out),
+    (5, exactly_once),
+    (6, combining),
+]
+
+
+@dataclass(frozen=True)
+class GradeResult:
+    grade: int          # hardest tier used; STUCK (7) if not solvable by rules
+    steps: int          # number of rule firings
+    grid: Optional[Grid]  # the deduced solution, None when stuck
+
+
+def grade(clues: Sequence[Clue]) -> GradeResult:
+    s = State.start(clues)
+    hardest, steps = 0, 0
+    while not s.solved():
+        for tier, rule in RULES:
+            if rule(s):
+                hardest = max(hardest, tier)
+                steps += 1
+                break
+        else:
+            return GradeResult(STUCK, steps, None)
+    grid = Grid.from_list([ALL_COOKIES[single_piece(d)] for d in s.domains])
+    return GradeResult(hardest, steps, grid)
