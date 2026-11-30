@@ -6,6 +6,10 @@ import '../models/puzzle.dart';
 
 enum _LevelState { completed, current, locked }
 
+/// Development default: every level is playable.
+/// TODO(release): set to false before going live to restore sequential unlocking.
+const bool kUnlockAllLevels = true;
+
 class LevelSelectScreen extends StatelessWidget {
   final String setId;
 
@@ -151,7 +155,9 @@ class _LevelGrid extends StatelessWidget {
   _LevelState _stateFor(int index) {
     final isCompleted = completed.contains(puzzles[index].id);
     if (isCompleted) return _LevelState.completed;
-    final isUnlocked = index == 0 || completed.contains(puzzles[index - 1].id);
+    final isUnlocked = kUnlockAllLevels ||
+        index == 0 ||
+        completed.contains(puzzles[index - 1].id);
     if (!isUnlocked) return _LevelState.locked;
     return _LevelState.current;
   }
