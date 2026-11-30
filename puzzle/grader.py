@@ -141,3 +141,81 @@ def singles(s: State) -> bool:
         if len(cells) == 1 and s.narrow(cells[0], bit):
             return True
     return False
+
+
+# --- Tier 4: ruling out ------------------------------------------------------
+
+def ruling_out(s: State) -> bool:
+    # (a) drop placements that are no longer possible
+    for k, offs in enumerate(s.placements):
+        keep = [off for off in offs if s.possible(k, off)]
+        if not keep:
+            raise Contradiction
+        if len(keep) < len(offs):
+            s.placements[k] = keep
+            return True
+    # (b) a cell revealed by every remaining placement
+    for k, offs in enumerate(s.placements):
+        covered = None
+        for off in offs:
+            here = {}
+            for g, m in s.infos[k].requirements[off]:
+                here[g] = here.get(g, ALL_PIECES) & m
+            if covered is None:
+                covered = here
+            else:
+                covered = {g: covered[g] | m for g, m in here.items() if g in covered}
+        for g, m in covered.items():
+            if s.narrow(g, m):
+                return True
+    # (c) naked pairs: two cells sharing the same two pieces
+    for a, b in combinations(range(9), 2):
+        d = s.domains[a]
+        if d == s.domains[b] and d.bit_count() == 2:
+            changed = False
+            for g in range(9):
+                if g not in (a, b):
+                    changed |= s.narrow(g, ~d)
+            if changed:
+                return True
+    # (c) hidden pairs: two pieces that only fit in the same two cells
+    where = [frozenset(g for g in range(9) if s.domains[g] & (1 << p)) for p in range(9)]
+    for p, q in combinations(range(9), 2):
+        if where[p] == where[q] and len(where[p]) == 2:
+            pair = (1 << p) | (1 << q)
+            changed = False
+            for g in where[p]:
+                changed |= s.narrow(g, pair)
+            if changed:
+                return True
+    return False
+
+
+# --- Tier 5: exactly-once ----------------------------------------------------
+
+def exactly_once(s: State) -> bool:
+    # (a) a placement that certainly matches is the clue's placement
+    for k, offs in enumerate(s.placements):
+        if len(offs) > 1:
+            for off in offs:
+                if s.certain(k, off):
+                    s.placements[k] = [off]
+                    return True
+    # (b) a known clue must not also match at any other shift
+    for k, offs in enumerate(s.placements):
+        if len(offs) != 1:
+            continue
+        reqs = s.infos[k].requirements
+        for off in s.infos[k].all_offsets:
+            if off == offs[0]:
+                continue
+            if not s.possible(k, off):
+                continue
+            uncertain = [(g, m) for g, m in reqs[off] if s.domains[g] & ~m]
+            if not uncertain:
+                raise Contradiction
+            if len(uncertain) == 1:
+                g, m = uncertain[0]
+                if s.narrow(g, ~m):
+                    return True
+    return False

@@ -1,6 +1,9 @@
 import pytest
 
-from puzzle.grader import Contradiction, State, frame_limits, placement_known, singles
+from puzzle.grader import (
+    Contradiction, State, exactly_once, frame_limits, placement_known,
+    ruling_out, singles,
+)
 from puzzle.space import PIECE_INDEX, is_unique
 from tests.helpers import clue, cookie, grid
 
@@ -58,3 +61,48 @@ def test_narrow_to_nothing_is_a_contradiction():
     s = State.start([])
     with pytest.raises(Contradiction):
         s.narrow(0, 0)
+
+
+def test_ruling_out_drops_impossible_placement():
+    s = State.start([clue((0, 0, 'rc'), (0, 1, 'bs'))])
+    s.domains[0] &= ~bit('rc')
+    assert ruling_out(s)
+    assert (0, 0) not in s.placements[0]
+    assert len(s.placements[0]) == 5
+
+
+def test_ruling_out_narrows_cell_covered_by_every_placement():
+    s = State.start([clue((0, 0, 'r'), (1, 0, 'r'))])
+    s.placements[0] = [(0, 1), (1, 1)]  # middle column, top or bottom
+    assert ruling_out(s)
+    assert s.domains[4] == RED
+
+
+def test_ruling_out_naked_pair():
+    s = State.start([])
+    s.domains[0] = s.domains[1] = pieces('rc', 'rs')
+    assert ruling_out(s)
+    assert all(not s.domains[g] & pieces('rc', 'rs') for g in range(2, 9))
+
+
+def test_ruling_out_hidden_pair():
+    s = State.start([])
+    for g in range(2, 9):
+        s.domains[g] &= ~pieces('rc', 'rs')
+    assert ruling_out(s)
+    assert s.domains[0] == s.domains[1] == pieces('rc', 'rs')
+
+
+def test_exactly_once_certain_placement_is_the_placement():
+    s = State.start([clue((0, 0, 'r'))])
+    s.domains[4] = RED
+    assert exactly_once(s)
+    assert s.placements[0] == [(1, 1)]
+
+
+def test_exactly_once_clue_must_not_match_elsewhere():
+    s = State.start([clue((0, 0, 'r'), (0, 1, 'b'))])
+    s.placements[0] = [(0, 0)]
+    s.domains[3] = RED  # at shift (1, 0) the red cell already matches...
+    assert exactly_once(s)
+    assert not s.domains[4] & BLUE  # ...so cell 4 cannot be blue
